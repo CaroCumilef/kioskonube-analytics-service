@@ -1,0 +1,59 @@
+spring:
+  application:
+    name: kioskonube-analytics-service
+
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:kioskonube}
+    username: ${DB_USER:kioskoadmin}
+    password: ${DB_PASSWORD:}
+
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: update
+    properties:
+      hibernate:
+        default_schema: analytics
+        hbm2ddl:
+          create_namespaces: true
+
+  # ---------------- Cliente Kafka (CONSUMIDOR) ----------------
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      auto-offset-reset: earliest          # un grupo nuevo lee desde el inicio de lo retenido
+      enable-auto-commit: false            # el offset lo confirma Spring después de procesar (at-least-once)
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer   # el JSON se valida en LectorEventos
+      max-poll-records: 100
+      properties:
+        partition.assignment.strategy: org.apache.kafka.clients.consumer.CooperativeStickyAssignor
+        session.timeout.ms: 15000
+        heartbeat.interval.ms: 3000
+    producer:                              # solo para reenviar mensajes fallidos a los tópicos .DLT
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      acks: all
+    listener:
+      ack-mode: record                     # confirma offset mensaje a mensaje
+      missing-topics-fatal: false
+
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${COGNITO_ISSUER:https://cognito-idp.us-east-1.amazonaws.com/us-east-1_fWu8FjuqE}
+
+server:
+  port: 8088
+
+kioskonube:
+  kafka:
+    topicos:
+      navegacion: kioskonube.navegacion
+      pagos: kioskonube.pagos
+    grupos:
+      recomendaciones: analytics-recomendaciones   # 3 consumidores (1 por partición): balanceo de carga
+      metricas: analytics-metricas                 # 1 consumidor agregador: relee lo retenido al iniciar
+    reintentos: 2
+    espera-reintento-ms: 1000

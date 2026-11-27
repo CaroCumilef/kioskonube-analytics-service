@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KioskoNube · Métricas en tiempo real</title>
+<style>
+  :root { --bg:#f6f1ea; --card:#fffdf9; --ink:#2b2019; --muted:#7a6a5d; --accent:#b4532a; --ok:#2f7d4f; --bad:#b3261e; --line:#e8ddd0; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: Inter, system-ui, sans-serif; background:var(--bg); color:var(--ink); }
+  header { display:flex; align-items:center; justify-content:space-between; padding:18px 32px; border-bottom:1px solid var(--line); background:var(--card); }
+  h1 { font-size:22px; margin:0; } h1 span { color:var(--accent); }
+  .estado { font-size:14px; padding:6px 12px; border-radius:999px; background:#fdecea; color:var(--bad); }
+  .estado.ok { background:#e6f4ea; color:var(--ok); }
+  main { padding:24px 32px; max-width:1300px; margin:0 auto; }
+  .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:14px; }
+  .kpi { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:16px; }
+  .kpi .v { font-size:30px; font-weight:700; margin-top:6px; transition:color .3s; }
+  .kpi .l { font-size:13px; color:var(--muted); }
+  .kpi.alerta .v { color:var(--bad); } .kpi.venta .v { color:var(--ok); }
+  .flash { color:var(--accent) !important; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-top:14px; }
+  .panel { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:16px 18px; }
+  .panel h2 { font-size:16px; margin:0 0 12px; }
+  .bar { display:grid; grid-template-columns:180px 1fr 40px; gap:10px; align-items:center; margin:8px 0; font-size:14px; }
+  .bar .t { background:#f0e6da; border-radius:6px; height:14px; overflow:hidden; }
+  .bar .f { background:var(--accent); height:100%; transition:width .4s; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  td, th { text-align:left; padding:6px 4px; border-bottom:1px solid var(--line); }
+  th { color:var(--muted); font-weight:500; }
+  .chip { font-size:11px; padding:2px 8px; border-radius:999px; background:#f0e6da; }
+  .chip.ALERTA_FRAUDE, .chip.PAGO_RECHAZADO { background:#fdecea; color:var(--bad); }
+  .chip.PAGO_APROBADO, .chip.CHECKOUT { background:#e6f4ea; color:var(--ok); }
+  .vacio { color:var(--muted); font-size:14px; }
+  @media (max-width: 900px) { .grid { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>KioskoNube · <span>Métricas en tiempo real</span></h1>
+  <div id="estado" class="estado">Desconectado</div>
+</header>
+<main>
+  <section class="kpis">
+    <div class="kpi"><div class="l">Eventos procesados</div><div class="v" id="totalEventos">0</div></div>
+    <div class="kpi"><div class="l">Clics último minuto</div><div class="v" id="eventosUltimoMinuto">0</div></div>
+    <div class="kpi"><div class="l">Productos vistos</div><div class="v" id="productosVistos">0</div></div>
+    <div class="kpi"><div class="l">Agregados al carrito</div><div class="v" id="agregadosAlCarrito">0</div></div>
+    <div class="kpi"><div class="l">Unidades compradas</div><div class="v" id="productosComprados">0</div></div>
+    <div class="kpi venta"><div class="l">Pagos aprobados</div><div class="v" id="pagosAprobados">0</div></div>
+    <div class="kpi venta"><div class="l">Monto aprobado</div><div class="v" id="montoAprobado">$0</div></div>
+    <div class="kpi alerta"><div class="l">Alertas de fraude</div><div class="v" id="alertasFraude">0</div></div>
+  </section>
+
+  <section class="grid">
+    <div class="panel">
+      <h2>Productos más vistos</h2>
+      <div id="top"><p class="vacio">Aún no hay vistas.</p></div>
+    </div>
+    <div class="panel">
+      <h2>Últimas alertas de fraude</h2>
+      <div id="alertas"><p class="vacio">Sin alertas.</p></div>
+    </div>
+  </section>
+
+  <section class="panel" style="margin-top:14px">
+    <h2>Eventos recién llegados desde Kafka</h2>
+    <table>
+      <thead><tr><th>Hora</th><th>Tipo</th><th>Detalle</th><th>Tópico</th><th>Partición</th><th>Offset</th></tr></thead>
+      <tbody id="eventos"><tr><td colspan="6" class="vacio">Esperando eventos…</td></tr></tbody>
+    </table>
+  </section>
+</main>
+<script>
+  const clp = new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP', maximumFractionDigits: 0 });
+  const hora = (f) => new Date(f).toLocaleTimeString('es-CL');
+  const esc = (s) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
+  const previos = {};
+
+  function kpi(id, valor, texto) {
+    const el = document.getElementById(id);
+    if (previos[id] !== undefined && previos[id] !== valor) {
+      el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 600);
+    }
+    previos[id] = valor;
+    el.textContent = texto ?? valor;
+  }
+
+  function pintar(m) {
+    ['totalEventos','eventosUltimoMinuto','productosVistos','agregadosAlCarrito','productosComprados','pagosAprobados','alertasFraude']
+      .forEach(k => kpi(k, m[k]));
+    kpi('montoAprobado', m.montoAprobado, clp.format(m.montoAprobado || 0));
+
+    const max = Math.max(1, ...m.topProductos.map(p => p.vistas));
+    document.getElementById('top').innerHTML = m.topProductos.length
+      ? m.topProductos.map(p => `<div class="bar"><span>${esc(p.nombre)}</span><div class="t"><div class="f" style="width:${p.vistas / max * 100}%"></div></div><b>${p.vistas}</b></div>`).join('')
+      : '<p class="vacio">Aún no hay vistas.</p>';
+
+    document.getElementById('alertas').innerHTML = m.ultimasAlertas.length
+      ? '<table>' + m.ultimasAlertas.map(a => `<tr><td>${hora(a.fecha)}</td><td>Orden #${a.ordenId}</td><td>${esc(a.tarjeta)}</td><td>${a.intentos} intentos</td></tr>`).join('') + '</table>'
+      : '<p class="vacio">Sin alertas.</p>';
+
+    document.getElementById('eventos').innerHTML = m.ultimosEventos.length
+      ? m.ultimosEventos.map(e => `<tr><td>${hora(e.fecha)}</td><td><span class="chip ${e.tipo}">${e.tipo}</span></td><td>${esc(e.detalle)}</td><td>${esc(e.topico)}</td><td>${e.particion}</td><td>${e.offset}</td></tr>`).join('')
+      : '<tr><td colspan="6" class="vacio">Esperando eventos…</td></tr>';
+  }
+
+  function conectar() {
+    const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws/metricas');
+    const estado = document.getElementById('estado');
+    ws.onopen = () => { estado.textContent = 'En vivo · WebSocket'; estado.classList.add('ok'); };
+    ws.onmessage = (msg) => pintar(JSON.parse(msg.data));
+    ws.onclose = () => { estado.textContent = 'Reconectando…'; estado.classList.remove('ok'); setTimeout(conectar, 3000); };
+  }
+  conectar();
+</script>
+</body>
+</html>
