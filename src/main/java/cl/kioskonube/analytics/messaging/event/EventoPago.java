@@ -17,6 +17,7 @@ public record EventoPago(
         BigDecimal monto,
         String tarjetaUltimos4,
         int intentosEnVentana,
+        String tipoAlerta,
         String motivo,
         @NotNull Instant fecha
 ) {

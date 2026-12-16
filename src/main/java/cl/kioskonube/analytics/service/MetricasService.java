@@ -69,6 +69,7 @@ public class MetricasService {
                 alertasFraude.incrementAndGet();
                 synchronized (alertas) {
                     alertas.addFirst(new MetricasSnapshot.Alerta(e.ordenId(), "**** " + e.tarjetaUltimos4(),
+                            e.tipoAlerta() == null ? "REPETICION_TARJETA" : e.tipoAlerta(),
                             e.intentosEnVentana(), e.motivo(), e.fecha()));
                     while (alertas.size() > MAX_ALERTAS) alertas.removeLast();
                 }

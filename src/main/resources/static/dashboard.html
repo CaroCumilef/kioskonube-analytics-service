@@ -97,7 +97,7 @@
       : '<p class="vacio">Aún no hay vistas.</p>';
 
     document.getElementById('alertas').innerHTML = m.ultimasAlertas.length
-      ? '<table>' + m.ultimasAlertas.map(a => `<tr><td>${hora(a.fecha)}</td><td>Orden #${a.ordenId}</td><td>${esc(a.tarjeta)}</td><td>${a.intentos} intentos</td></tr>`).join('') + '</table>'
+      ? '<table>' + m.ultimasAlertas.map(a => `<tr><td>${hora(a.fecha)}</td><td><span class="chip ALERTA_FRAUDE">${esc(a.tipo)}</span></td><td>Orden #${a.ordenId} · ${esc(a.tarjeta)}</td><td>${esc(a.motivo)}</td></tr>`).join('') + '</table>'
       : '<p class="vacio">Sin alertas.</p>';
 
     document.getElementById('eventos').innerHTML = m.ultimosEventos.length

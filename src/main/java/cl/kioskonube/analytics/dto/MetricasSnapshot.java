@@ -23,7 +23,7 @@ public record MetricasSnapshot(
     public record ProductoTop(Long productoId, String nombre, long vistas) {
     }
 
-    public record Alerta(Long ordenId, String tarjeta, int intentos, String motivo, Instant fecha) {
+    public record Alerta(Long ordenId, String tarjeta, String tipo, int intentos, String motivo, Instant fecha) {
     }
 
     public record EventoReciente(String tipo, String detalle, String topico, int particion, long offset, Instant fecha) {
